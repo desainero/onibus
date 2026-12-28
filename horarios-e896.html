@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Horários E896 - Jardim Piatã</title>
+  <style>
+    :root {
+      --bg: #121212;
+      --card: #1e1e1e;
+      --text: #f5f5f5;
+      --muted: #888888;
+      --accent: #00b894;
+      --next-bg: #00b894;
+      --next-text: #000000;
+      --border: #333333;
+    }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 16px;
+      max-width: 700px;
+      margin-inline: auto;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+    h1 { font-size: 1.2rem; margin: 0 0 4px 0; }
+    .status { font-size: 0.78rem; color: var(--muted); }
+    .clock-box {
+      text-align: right;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+    .clock {
+      font-size: 1.1rem;
+      font-weight: bold;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+    button.sync-btn {
+      background: #2a2a2a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.sync-btn:hover { border-color: var(--accent); }
+    button.sync-btn:disabled { opacity: 0.5; cursor: wait; }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .tab {
+      flex: 1;
+      padding: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .tab.active {
+      background: var(--accent);
+      color: #000;
+      border-color: var(--accent);
+    }
+    .section {
+      background: var(--card);
+      padding: 16px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      border: 1px solid var(--border);
+    }
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .section h2 {
+      font-size: 1.05rem;
+      margin: 0;
+      color: var(--text);
+    }
+    .next-pill {
+      background: rgba(0, 184, 148, 0.15);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 0.82rem;
+      font-weight: bold;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+      gap: 8px;
+    }
+    .time-badge {
+      background: #2a2a2a;
+      padding: 9px 4px;
+      text-align: center;
+      border-radius: 6px;
+      font-weight: bold;
+      font-size: 0.95rem;
+      transition: all 0.2s ease;
+    }
+    .time-badge sup {
+      color: var(--accent);
+      font-size: 0.7rem;
+      margin-left: 2px;
+    }
+    .time-badge.past {
+      opacity: 0.35;
+      font-weight: normal;
+    }
+    .time-badge.next {
+      background: var(--next-bg);
+      color: var(--next-text);
+      transform: scale(1.06);
+      box-shadow: 0 0 12px rgba(0, 184, 148, 0.5);
+    }
+    .time-badge.next sup {
+      color: #000;
+      font-weight: 900;
+    }
+    .legend {
+      font-size: 0.8rem;
+      color: var(--muted);
+      background: var(--card);
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div>
+      <h1>Linha E896 - Jardim Piatã</h1>
+      <div class="status" id="statusText">Carregando...</div>
+    </div>
+    <div class="clock-box">
+      <div class="clock" id="relogio">--:--</div>
+      <button class="sync-btn" id="btnSync" onclick="sincronizar()">↻ Sincronizar</button>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab" onclick="mudarDia('Dia Útil', this)">Dia Útil</button>
+    <button class="tab" onclick="mudarDia('Sábado', this)">Sábado</button>
+    <button class="tab" onclick="mudarDia('Domingo', this)">Domingo</button>
+  </div>
+
+  <div id="conteudo"></div>
+
+  <div class="legend">
+    <strong>Legenda:</strong> A: Jardim Piatã &nbsp;|&nbsp; B: Eco Park &nbsp;|&nbsp; E: Eco Park/Piatã II
+  </div>
+
+  <script>
+    const TARGET_URL = 'https://tonoponto.com/itinerario-horarios-de-onibus/sp-smt-mogi-das-cruzes-e896-terminal-estudantes-jardim-piata/';
+    const PROXY_URL = `https://api.allorigins.win/get?url=${encodeURIComponent(TARGET_URL)}`;
+
+    let dadosHorarios = null;
+
+    function obterDiaSemanaHoje() {
+      const hoje = new Date().getDay();
+      if (hoje === 6) return 'Sábado';
+      if (hoje === 0) return 'Domingo';
+      return 'Dia Útil';
+    }
+
+    let diaAtual = obterDiaSemanaHoje();
+
+    function atualizarAbasIniciais() {
+      document.querySelectorAll('.tab').forEach(btn => {
+        btn.classList.toggle('active', btn.textContent === diaAtual);
+      });
+    }
+
+    function mudarDia(dia, elemento) {
+      diaAtual = dia;
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      elemento.classList.add('active');
+      renderizar();
+    }
+
+    function converterParaMinutos(horaStr) {
+      const [h, m] = horaStr.split(':').map(Number);
+      return h * 60 + m;
+    }
+
+    function formatarTempoRestante(diffMinutos) {
+      if (diffMinutos === 0) return 'Saindo agora!';
+      if (diffMinutos < 60) return `em ${diffMinutos} min`;
+      const horas = Math.floor(diffMinutos / 60);
+      const mins = diffMinutos % 60;
+      return mins > 0 ? `em ${horas}h ${mins}m` : `em ${horas}h`;
+    }
+
+    function extrairHorariosDoHTML(htmlString) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(htmlString, 'text/html');
+      const resultado = {
+        'Terminal Estudantes': { 'Dia Útil': [], 'Sábado': [], 'Domingo': [] },
+        'Jardim Piatã': { 'Dia Útil': [], 'Sábado': [], 'Domingo': [] }
+      };
+
+      let sentidoAtual = null;
+      let diaBloco = null;
+
+      const elementos = doc.querySelectorAll('h2, h3, p, li');
+      elementos.forEach(el => {
+        const texto = el.textContent.trim();
+
+        if (texto.includes('Partindo de Terminal Estudantes')) {
+          sentidoAtual = 'Terminal Estudantes';
+        } else if (texto.includes('Partindo de Jardim Piatã')) {
+          sentidoAtual = 'Jardim Piatã';
+        } else if (texto === 'Dia Útil' || texto === 'Sábado' || texto === 'Domingo') {
+          diaBloco = texto;
+        } else if (el.tagName === 'LI' && sentidoAtual && diaBloco) {
+          const match = texto.match(/^(\d{2}:\d{2})\s*([A-Z])?$/);
+          if (match) {
+            resultado[sentidoAtual][diaBloco].push({
+              hora: match[1],
+              obs: match[2] || ''
+            });
+          }
+        }
+      });
+
+      return resultado;
+    }
+
+    function renderizar() {
+      const container = document.getElementById('conteudo');
+      if (!dadosHorarios) return;
+
+      const agora = new Date();
+      const minutosAgora = agora.getHours() * 60 + agora.getMinutes();
+      const ehHoje = (diaAtual === obterDiaSemanaHoje());
+
+      let html = '';
+      for (const [sentido, dias] of Object.entries(dadosHorarios)) {
+        const lista = dias[diaAtual] || [];
+        let proximoIndex = -1;
+        let badgeProximoHtml = '';
+
+        if (ehHoje && lista.length > 0) {
+          proximoIndex = lista.findIndex(item => converterParaMinutos(item.hora) >= minutosAgora);
+          
+          if (proximoIndex !== -1) {
+            const prox = lista[proximoIndex];
+            const diff = converterParaMinutos(prox.hora) - minutosAgora;
+            badgeProximoHtml = `<span class="next-pill">Próximo: ${prox.hora} (${formatarTempoRestante(diff)})</span>`;
+          } else {
+            badgeProximoHtml = `<span class="next-pill" style="opacity:0.6; border-color:var(--muted); color:var(--muted);">Encerrado hoje</span>`;
+          }
+        }
+
+        html += `
+          <div class="section">
+            <div class="section-header">
+              <h2>Partindo de ${sentido}</h2>
+              ${badgeProximoHtml}
+            </div>
+            <div class="grid">
+              ${lista.length 
+                ? lista.map((item, idx) => {
+                    let classeExtra = '';
+                    if (ehHoje) {
+                      if (idx === proximoIndex) classeExtra = 'next';
+                      else if (proximoIndex === -1 || idx < proximoIndex) classeExtra = 'past';
+                    }
+                    return `<div class="time-badge ${classeExtra}">${item.hora}<sup>${item.obs}</sup></div>`;
+                  }).join('')
+                : '<p style="color:var(--muted)">Nenhum horário encontrado.</p>'
+              }
+            </div>
+          </div>
+        `;
+      }
+      container.innerHTML = html;
+    }
+
+    function atualizarRelogio() {
+      const agora = new Date();
+      document.getElementById('relogio').textContent = agora.toLocaleTimeString('pt-BR', {
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    async function sincronizar() {
+      const btn = document.getElementById('btnSync');
+      const status = document.getElementById('statusText');
+      btn.disabled = true;
+      status.textContent = 'Sincronizando...';
+
+      try {
+        const resposta = await fetch(PROXY_URL);
+        if (!resposta.ok) throw new Error('Falha na rede');
+        const json = await resposta.json();
+        
+        const extraido = extrairHorariosDoHTML(json.contents);
+        
+        if (extraido['Terminal Estudantes']['Dia Útil'].length > 0) {
+          dadosHorarios = extraido;
+          const agora = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+          localStorage.setItem('e896_cache', JSON.stringify({ data: dadosHorarios, sync: agora }));
+          status.textContent = `Sincronizado: ${agora}`;
+          renderizar();
+        } else {
+          throw new Error('Estrutura da página mudou');
+        }
+      } catch (erro) {
+        const cache = localStorage.getItem('e896_cache');
+        if (cache) {
+          const parsed = JSON.parse(cache);
+          dadosHorarios = parsed.data;
+          status.textContent = `Offline (sync: ${parsed.sync})`;
+          renderizar();
+        } else {
+          status.textContent = 'Erro ao sincronizar.';
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // Inicialização
+    atualizarAbasIniciais();
+    atualizarRelogio();
+
+    const cacheInicial = localStorage.getItem('e896_cache');
+    if (cacheInicial) {
+      const parsed = JSON.parse(cacheInicial);
+      dadosHorarios = parsed.data;
+      document.getElementById('statusText').textContent = `Última sync: ${parsed.sync}`;
+      renderizar();
+    }
+
+    sincronizar();
+
+    // Atualiza o relógio e o destaque do próximo ônibus a cada 15 segundos
+    setInterval(() => {
+      atualizarRelogio();
+      renderizar();
+    }, 15000);
+  </script>
+</body>
+</html>
